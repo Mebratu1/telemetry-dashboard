@@ -1,0 +1,42 @@
+name: Nightly Telemetry Sync
+
+on:
+  schedule:
+    - cron: '55 23 * * *' # Fires automatically at 11:55 PM UTC nightly
+  workflow_dispatch: # Allows you to manually trigger it inside GitHub to test it
+
+jobs:
+  sync-metrics:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Commit Volume & Push to Ingestion API
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DASHBOARD_API_URL: ${{ secrets.DASHBOARD_API_URL }}
+          TELEMETRY_SECRET_TOKEN: ${{ secrets.TELEMETRY_SECRET_TOKEN }}
+        run: |
+          # Securely query the GitHub REST API for total repo commits today
+          COMMITS=$(curl -s \
+            -H "Authorization: token $GH_TOKEN" \
+            -H "Accept: application/vnd.github.cloak-preview" \
+            "https://api.github.com/search/commits?q=repo:${GITHUB_REPOSITORY}+committer-date:$(date -u +%Y-%m-%d)" \
+            | jq '.total_count // 0')
+
+          echo "Total commits processed today: $COMMITS"
+
+          cat <<PAYLOAD > payload.json
+{
+  "github_commits": $COMMITS,
+  "deep_work_minutes": 240,
+  "sleep_hours": 7.5,
+  "tasks_completed": 5,
+  "energy_level": 8,
+  "focus_score": 9
+}
+PAYLOAD
+
+          # Post the payload safely to your live serverless route
+          curl -X POST "$DASHBOARD_API_URL/api/telemetry" \
+            -H "Authorization: Bearer $TELEMETRY_SECRET_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary @payload.json

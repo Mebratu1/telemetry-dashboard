@@ -1,9 +1,19 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-const supabaseUrl = process.env.SUPABASE_URL!;
-const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+let adminClient: SupabaseClient | null = null
 
-// Secure, server-only admin instance bypassing RLS for route handler workflows
-export const supabase = createClient(supabaseUrl, supabaseServiceRoleKey, {
-  auth: { persistSession: false },
-});
+export function getSupabaseAdmin(): SupabaseClient {
+  if (adminClient) return adminClient
+
+  const supabaseUrl = process.env.SUPABASE_URL
+  const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+
+  if (!supabaseUrl || !supabaseServiceRoleKey) {
+    throw new Error(
+      'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY (set in .env.local for local dev)',
+    )
+  }
+
+  adminClient = createClient(supabaseUrl, supabaseServiceRoleKey)
+  return adminClient
+}

@@ -1,36 +1,62 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Telemetry Core OS
 
-## Getting Started
+Next.js dashboard that ingests daily developer metrics (GitHub commits, deep work, sleep, energy, focus) into Supabase and visualizes the trailing 30 days.
 
-First, run the development server:
+## Setup
+
+1. Copy `env.example` to `.env.local` and fill in values from [Supabase](https://supabase.com) Project Settings → API.
+2. Run `supabase/schema.sql` in the Supabase SQL editor (creates `daily_activities` + RLS).
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Ingest telemetry
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run telemetry:test
+```
 
-## Learn More
+`POST /api/telemetry` with header `Authorization: Bearer <TELEMETRY_SECRET_TOKEN>` and JSON body:
 
-To learn more about Next.js, take a look at the following resources:
+```json
+{
+  "date": "2026-05-20",
+  "github_commits": 3,
+  "deep_work_minutes": 240,
+  "tasks_completed": 5,
+  "sleep_hours": 7.5,
+  "energy_level": 8,
+  "focus_score": 9
+}
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Go live (Vercel)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npx vercel login
+npx vercel link
+npx vercel deploy --prod
+```
 
-## Deploy on Vercel
+Add every variable from `env.example` in **Vercel → Project → Settings → Environment Variables** (Production). The UI loads data from `/api/daily-activities` and auto-refreshes every 30 seconds.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## GitHub Actions
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`.github/workflows/telemetry-sync.yml` runs nightly and posts commit counts to your deployed API. Set repository secrets:
+
+- `DASHBOARD_API_URL` — e.g. `https://your-app.vercel.app`
+- `TELEMETRY_SECRET_TOKEN` — same value as on Vercel
+
+## Scripts
+
+| Command | Description |
+|---------|-------------|
+| `npm run dev` | Start dev server |
+| `npm run build` | Production build |
+| `npm run lint` | ESLint |
+| `npm run telemetry:test` | POST sample payload to local API |
+| `.\scripts\deploy.ps1` | Deploy to Vercel production (Windows) |
