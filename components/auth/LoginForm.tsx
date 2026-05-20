@@ -109,7 +109,7 @@ export function LoginForm({ redirectTo = '/' }: { redirectTo?: string }) {
             New here?{' '}
             <button
               type="button"
-              className="text-sky-400 hover:text-sky-300"
+              className="font-medium text-blue-400 hover:text-blue-300"
               onClick={() => setMode('sign_up')}
             >
               Create an account
@@ -120,7 +120,7 @@ export function LoginForm({ redirectTo = '/' }: { redirectTo?: string }) {
             Already have an account?{' '}
             <button
               type="button"
-              className="text-sky-400 hover:text-sky-300"
+              className="font-medium text-blue-400 hover:text-blue-300"
               onClick={() => setMode('sign_in')}
             >
               Sign in

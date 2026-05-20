@@ -39,6 +39,7 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith('/login') ||
     pathname.startsWith('/auth') ||
     pathname.startsWith('/api/telemetry') ||
+    pathname.startsWith('/api/admin/migrate-ratings') ||
     pathname === '/api/health'
 
   if (

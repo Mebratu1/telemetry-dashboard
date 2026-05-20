@@ -22,3 +22,5 @@ create policy "authenticated read daily_activities"
   for select
   to authenticated
   using (true);
+
+-- Application ratings: see supabase/migrations/002_application_ratings.sql

@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Developer telemetry dashboard for commits, deep work, and wellness',
     start_url: '/',
     display: 'standalone',
-    background_color: '#020617',
-    theme_color: '#0ea5e9',
+    background_color: '#0a0f1a',
+    theme_color: '#2563eb',
     orientation: 'any',
     categories: ['productivity', 'developer tools', 'utilities'],
     icons: [

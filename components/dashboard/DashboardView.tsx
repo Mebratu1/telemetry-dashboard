@@ -15,9 +15,22 @@ import { Activity, Moon, Terminal, Zap } from 'lucide-react'
 import { type DailyActivity, formatChartDate } from '@/app/lib/telemetry'
 import { fetchDailyActivities } from '@/lib/api'
 import { AppShell } from '@/components/layout/AppShell'
+import { MainContentGrid, PageLayout, StatsGrid } from '@/components/layout/PageLayout'
+import { AppRatingPanel } from '@/components/rating/AppRatingPanel'
 import { StatCard } from '@/components/ui/StatCard'
+import { formatRatingAverage } from '@/app/lib/ratings'
 
 const LIVE_POLL_MS = 30_000
+
+const CHART_COLORS = {
+  blue: '#3b82f6',
+  green: '#22c55e',
+  yellow: '#eab308',
+  gray: '#64748b',
+  grid: '#334155',
+  tooltipBg: '#0f172a',
+  tooltipBorder: '#475569',
+}
 
 type ChartRow = DailyActivity & { label: string }
 
@@ -33,6 +46,8 @@ export function DashboardView() {
   const [error, setError] = useState<string | null>(null)
   const [syncedAt, setSyncedAt] = useState<string | null>(null)
   const [isLive, setIsLive] = useState(true)
+  const [appRatingAvg, setAppRatingAvg] = useState<number | null>(null)
+  const [appRatingCount, setAppRatingCount] = useState(0)
 
   const applyPayload = useCallback((payload: { rows: DailyActivity[]; syncedAt: string }) => {
     setRows(payload.rows)
@@ -90,6 +105,27 @@ export function DashboardView() {
     }
     document.addEventListener('visibilitychange', onVisible)
 
+    const loadAppRating = async () => {
+      try {
+        const raterKey =
+          typeof window !== 'undefined' ? localStorage.getItem('telemetry-rater-key') : null
+        const url = raterKey
+          ? `/api/ratings?raterKey=${encodeURIComponent(raterKey)}`
+          : '/api/ratings'
+        const res = await fetch(url, { cache: 'no-store', credentials: 'include' })
+        if (res.ok) {
+          const body = (await res.json()) as { average: number; count: number }
+          if (!cancelled) {
+            setAppRatingAvg(body.average)
+            setAppRatingCount(body.count)
+          }
+        }
+      } catch {
+        /* non-blocking */
+      }
+    }
+    void loadAppRating()
+
     return () => {
       cancelled = true
       window.clearInterval(interval)
@@ -123,136 +159,198 @@ export function DashboardView() {
       loading={loading}
       onRefresh={() => void refresh()}
     >
-      {error ? (
-        <div className="alert-error mb-6 flex flex-wrap items-center justify-between gap-3" role="alert">
-          <div>
-            <strong className="text-red-200">Connection error</strong>
-            <p className="mt-1 text-sm text-red-100/90">{error}</p>
-          </div>
-          <button type="button" onClick={() => void refresh()} className="btn-danger">
-            Retry
-          </button>
-        </div>
-      ) : null}
-
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Commits (30d)"
-          value={totals ? String(totals.commits) : loading ? '—' : '0'}
-          hint="GitHub activity ingested nightly"
-        />
-        <StatCard
-          label="Deep work (30d)"
-          value={totals ? `${totals.deepWork} min` : loading ? '—' : '0 min'}
-          hint="Focused minutes logged"
-        />
-        <StatCard
-          label="Tasks (30d)"
-          value={totals ? String(totals.tasks) : loading ? '—' : '0'}
-        />
-        <StatCard
-          label="Latest energy"
-          value={latest ? `${latest.energy_level}/10` : loading ? '—' : 'No data'}
-          hint={latest ? `Focus ${latest.focus_score}/10` : undefined}
-        />
-      </section>
-
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <section className="card lg:col-span-8">
-          <div className="mb-4 flex items-center gap-2">
-            <Activity className="text-sky-400" size={18} aria-hidden />
-            <h2 className="text-lg font-medium text-slate-100">Activity timeline</h2>
-          </div>
-
-          {loading && !rows ? (
-            <div className="chart-skeleton" aria-busy="true" aria-label="Loading chart" />
-          ) : chartData.length === 0 ? (
-            <div className="empty-state">
-              <p className="font-medium text-slate-300">No telemetry yet</p>
-              <p className="mt-2 max-w-md text-sm text-slate-500">
-                Data appears after ingestion via the API or nightly GitHub sync.
-              </p>
-            </div>
-          ) : (
-            <div className="h-72 sm:h-80">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={chartData}>
-                  <CartesianGrid stroke="#334155" strokeDasharray="3 3" />
-                  <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 11 }} interval="preserveStartEnd" />
-                  <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} width={40} />
-                  <Tooltip
-                    contentStyle={{
-                      background: '#0f172a',
-                      border: '1px solid #334155',
-                      borderRadius: 8,
-                    }}
-                    labelFormatter={(_, payload) =>
-                      payload?.[0]?.payload?.date
-                        ? formatChartDate(String(payload[0].payload.date))
-                        : ''
-                    }
-                  />
-                  <Legend />
-                  <Line type="monotone" name="Commits" dataKey="github_commits" stroke="#38bdf8" strokeWidth={2} dot={false} />
-                  <Line type="monotone" name="Deep work" dataKey="deep_work_minutes" stroke="#fb923c" strokeWidth={2} dot={false} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </section>
-
-        <aside className="card space-y-5 lg:col-span-4">
-          <div className="flex items-center gap-3">
-            <div className="icon-box">
-              <Terminal size={18} className="text-emerald-400" aria-hidden />
-            </div>
+      <PageLayout>
+        {error ? (
+          <div className="alert-error flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" role="alert">
             <div>
-              <h3 className="font-medium text-slate-100">Today&apos;s snapshot</h3>
-              <p className="text-sm text-slate-400">Most recent metrics</p>
+              <strong className="text-yellow-300">Connection error</strong>
+              <p className="mt-1 text-sm text-gray-300">{error}</p>
             </div>
+            <button type="button" onClick={() => void refresh()} className="btn-danger shrink-0">
+              Retry
+            </button>
           </div>
+        ) : null}
 
-          {loading && !latest ? (
-            <div className="space-y-2" aria-busy="true">
-              <div className="h-4 w-3/4 animate-pulse rounded bg-slate-800" />
-              <div className="h-4 w-1/2 animate-pulse rounded bg-slate-800" />
+        <StatsGrid>
+          <StatCard
+            variant="blue"
+            label="Commits (30d)"
+            value={totals ? String(totals.commits) : loading ? '—' : '0'}
+            hint="GitHub activity ingested nightly"
+          />
+          <StatCard
+            variant="green"
+            label="Deep work (30d)"
+            value={totals ? `${totals.deepWork} min` : loading ? '—' : '0 min'}
+            hint="Focused minutes logged"
+          />
+          <StatCard
+            variant="yellow"
+            label="Tasks (30d)"
+            value={totals ? String(totals.tasks) : loading ? '—' : '0'}
+            hint="Completed work items"
+          />
+          <StatCard
+            variant="gray"
+            label="Latest energy"
+            value={latest ? `${latest.energy_level}/10` : loading ? '—' : 'No data'}
+            hint={latest ? `Focus ${latest.focus_score}/10` : undefined}
+          />
+          <StatCard
+            variant="yellow"
+            label="App rating"
+            value={
+              appRatingCount > 0 && appRatingAvg !== null
+                ? `${formatRatingAverage(appRatingAvg)} ★`
+                : loading
+                  ? '—'
+                  : 'New'
+            }
+            hint={
+              appRatingCount > 0
+                ? `${appRatingCount} user ${appRatingCount === 1 ? 'review' : 'reviews'}`
+                : 'Rate the app in the sidebar'
+            }
+          />
+        </StatsGrid>
+
+        <MainContentGrid>
+          <section className="card min-w-0 lg:col-span-8">
+            <div className="mb-4 flex items-center gap-2 border-b border-gray-700/60 pb-3">
+              <div className="icon-box icon-box--blue">
+                <Activity size={18} aria-hidden />
+              </div>
+              <h2 className="text-base font-semibold text-gray-50 sm:text-lg">Activity timeline</h2>
             </div>
-          ) : latest ? (
-            <dl className="space-y-3 text-sm">
-              {[
-                ['Date', formatChartDate(latest.date)],
-                ['Commits', String(latest.github_commits)],
-                ['Deep work', `${latest.deep_work_minutes} min`],
-                ['Sleep', `${latest.sleep_hours} h`],
-                ['Tasks', String(latest.tasks_completed)],
-              ].map(([label, value]) => (
-                <div key={label} className="flex justify-between gap-4 border-b border-slate-800/80 pb-2 last:border-0">
-                  <dt className="text-slate-400">{label === 'Sleep' ? <span className="inline-flex items-center gap-1"><Moon size={14} /> Sleep</span> : label}</dt>
-                  <dd className="font-medium text-slate-100">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="text-sm text-slate-400">Waiting for first telemetry row.</p>
-          )}
 
-          <div className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
-            <div className="flex items-start gap-3">
-              <Zap className="mt-0.5 shrink-0 text-amber-400" size={18} aria-hidden />
-              <div>
-                <h4 className="font-semibold text-slate-200">System status</h4>
-                <p className="mt-1 text-sm text-slate-400">
-                  {error
-                    ? 'Check connection and credentials.'
-                    : loading
-                      ? 'Syncing…'
-                      : 'All systems operational.'}
+            {loading && !rows ? (
+              <div className="chart-skeleton" aria-busy="true" aria-label="Loading chart" />
+            ) : chartData.length === 0 ? (
+              <div className="empty-state">
+                <p className="font-medium text-gray-300">No telemetry yet</p>
+                <p className="mt-2 max-w-md text-sm text-gray-500">
+                  Data appears after ingestion via the API or nightly GitHub sync.
                 </p>
               </div>
+            ) : (
+              <div className="h-64 w-full min-h-[16rem] sm:h-72 md:h-80">
+                <ResponsiveContainer width="100%" height="100%" minHeight={256}>
+                  <LineChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <CartesianGrid stroke={CHART_COLORS.grid} strokeDasharray="3 3" />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: CHART_COLORS.gray, fontSize: 10 }}
+                      interval="preserveStartEnd"
+                      minTickGap={24}
+                    />
+                    <YAxis tick={{ fill: CHART_COLORS.gray, fontSize: 10 }} width={36} />
+                    <Tooltip
+                      contentStyle={{
+                        background: CHART_COLORS.tooltipBg,
+                        border: `1px solid ${CHART_COLORS.tooltipBorder}`,
+                        borderRadius: 12,
+                        fontSize: 13,
+                      }}
+                      labelFormatter={(_, payload) =>
+                        payload?.[0]?.payload?.date
+                          ? formatChartDate(String(payload[0].payload.date))
+                          : ''
+                      }
+                    />
+                    <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
+                    <Line
+                      type="monotone"
+                      name="Commits"
+                      dataKey="github_commits"
+                      stroke={CHART_COLORS.blue}
+                      strokeWidth={2}
+                      dot={false}
+                      activeDot={{ r: 4 }}
+                    />
+                    <Line
+                      type="monotone"
+                      name="Deep work"
+                      dataKey="deep_work_minutes"
+                      stroke={CHART_COLORS.green}
+                      strokeWidth={2}
+                      dot={false}
+                      activeDot={{ r: 4 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </section>
+
+          <aside className="card min-w-0 space-y-5 lg:col-span-4">
+            <div className="flex items-center gap-3 border-b border-gray-700/60 pb-3">
+              <div className="icon-box icon-box--green">
+                <Terminal size={18} aria-hidden />
+              </div>
+              <div>
+                <h3 className="font-semibold text-gray-50">Today&apos;s snapshot</h3>
+                <p className="text-sm text-gray-400">Most recent metrics</p>
+              </div>
             </div>
-          </div>
-        </aside>
-      </div>
+
+            {loading && !latest ? (
+              <div className="space-y-2" aria-busy="true">
+                <div className="h-4 w-3/4 animate-pulse rounded-lg bg-gray-700" />
+                <div className="h-4 w-1/2 animate-pulse rounded-lg bg-gray-700" />
+              </div>
+            ) : latest ? (
+              <dl className="space-y-0 text-sm">
+                {[
+                  { label: 'Date', value: formatChartDate(latest.date), color: 'text-gray-300' },
+                  { label: 'Commits', value: String(latest.github_commits), color: 'text-blue-400' },
+                  { label: 'Deep work', value: `${latest.deep_work_minutes} min`, color: 'text-green-400' },
+                  {
+                    label: 'Sleep',
+                    value: `${latest.sleep_hours} h`,
+                    color: 'text-yellow-400',
+                    icon: <Moon size={14} className="inline" />,
+                  },
+                  { label: 'Tasks', value: String(latest.tasks_completed), color: 'text-gray-300' },
+                ].map((row) => (
+                  <div
+                    key={row.label}
+                    className="flex justify-between gap-3 border-b border-gray-700/50 py-3 last:border-0"
+                  >
+                    <dt className="flex items-center gap-1 text-gray-400">
+                      {'icon' in row && row.icon}
+                      {row.label}
+                    </dt>
+                    <dd className={`font-semibold ${row.color}`}>{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="text-sm text-gray-400">Waiting for first telemetry row.</p>
+            )}
+
+            <div className="rounded-xl border border-gray-700 bg-gray-800/50 p-4">
+              <div className="flex items-start gap-3">
+                <div className="icon-box icon-box--yellow shrink-0">
+                  <Zap size={18} aria-hidden />
+                </div>
+                <div>
+                  <h4 className="font-semibold text-gray-100">System status</h4>
+                  <p className="mt-1 text-sm text-gray-400">
+                    {error
+                      ? 'Check connection and credentials.'
+                      : loading
+                        ? 'Syncing…'
+                        : 'All systems operational.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <AppRatingPanel />
+          </aside>
+        </MainContentGrid>
+      </PageLayout>
     </AppShell>
   )
 }

@@ -12,6 +12,8 @@
     "lint": "eslint",
     "icons": "node scripts/generate-icons.mjs",
     "telemetry:test": "npx tsx scripts/sanity-check.ts",
+    "migrate:ratings": "node scripts/migrate-ratings.mjs",
+    "migrate:ratings:remote": "npx tsx scripts/migrate-ratings-remote.ts",
     "desktop:dev": "concurrently -k \"npm run dev\" \"wait-on http://localhost:3000 && cross-env APP_URL=http://localhost:3000 electron .\"",
     "desktop:pack": "npm run build && electron-builder --win --publish never",
     "mobile:init": "npx cap add android && npx cap add ios",
@@ -31,12 +33,14 @@
     "next": "16.2.6",
     "react": "19.2.4",
     "react-dom": "19.2.4",
+    "pg": "^8.16.0",
     "recharts": "^3.8.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.0.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
+    "@types/pg": "^8.20.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "concurrently": "^9.1.2",
@@ -45,6 +49,7 @@
     "electron-builder": "^26.0.12",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
+    "pg": "^8.21.0",
     "sharp": "^0.34.1",
     "tailwindcss": "^4",
     "tsx": "^4.19.4",
@@ -57,9 +62,13 @@
     "directories": {
       "output": "dist/desktop"
     },
-    "files": ["electron/**/*"],
+    "files": [
+      "electron/**/*"
+    ],
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "artifactName": "TelemetryCoreOS-Setup-${version}.${ext}"
     },
     "nsis": {
