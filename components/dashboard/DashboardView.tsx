@@ -18,7 +18,7 @@ import { AppShell } from '@/components/layout/AppShell'
 import { MainContentGrid, PageLayout, StatsGrid } from '@/components/layout/PageLayout'
 import { AppRatingPanel } from '@/components/rating/AppRatingPanel'
 import { StatCard } from '@/components/ui/StatCard'
-import { formatRatingAverage } from '@/app/lib/ratings'
+import { formatRatingAverage, type RatingsSummary } from '@/app/lib/ratings'
 
 const LIVE_POLL_MS = 30_000
 

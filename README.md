@@ -23,7 +23,13 @@ Run once in [Supabase SQL Editor](https://supabase.com/dashboard/project/qdnqxjq
 
 Copy all of `supabase/enable-ratings-production.sql` → **Run**.
 
-This creates `daily_activities` (if using `schema.sql` first) and `application_ratings` + storage bucket.
+Or locally (with `DATABASE_URL` in `.env.local`):
+
+```bash
+npm run enable:ratings
+```
+
+This creates `application_ratings` and the `telemetry-ratings` storage bucket.
 
 ### 2. Vercel environment variables
 

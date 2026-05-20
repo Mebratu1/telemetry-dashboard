@@ -15,6 +15,7 @@
     "migrate:ratings": "node scripts/migrate-ratings.mjs",
     "migrate:ratings:remote": "npx tsx scripts/migrate-ratings-remote.ts",
     "setup:production": "npx tsx scripts/setup-production.ts",
+    "enable:ratings": "node scripts/enable-ratings.mjs",
     "desktop:dev": "concurrently -k \"npm run dev\" \"wait-on http://localhost:3000 && cross-env APP_URL=http://localhost:3000 electron .\"",
     "desktop:pack": "npm run build && electron-builder --win --publish never",
     "mobile:init": "npx cap add android && npx cap add ios",

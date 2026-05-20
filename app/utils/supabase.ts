@@ -14,6 +14,12 @@ export function getSupabaseAdmin(): SupabaseClient {
     )
   }
 
+  if (supabaseServiceRoleKey.startsWith('sb_publishable_')) {
+    console.warn(
+      '[supabase] SUPABASE_SERVICE_ROLE_KEY looks like a publishable key; use the secret service role key for admin/storage.',
+    )
+  }
+
   adminClient = createClient(supabaseUrl, supabaseServiceRoleKey)
   return adminClient
 }
