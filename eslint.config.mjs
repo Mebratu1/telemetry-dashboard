@@ -14,6 +14,10 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     ".tmp/**",
     "scripts/sanity-check.js",
+    "electron/**",
+    "android/**",
+    "ios/**",
+    "dist/**",
   ]),
 ]);
 

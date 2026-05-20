@@ -14,9 +14,11 @@ create table if not exists public.daily_activities (
 
 alter table public.daily_activities enable row level security;
 
--- Dashboard reads via Next.js API (service role). Optional direct anon read:
-create policy "anon read daily_activities"
+-- Enable Email auth in Supabase Dashboard → Authentication → Providers
+
+-- Optional: allow authenticated users to read (API uses service role by default)
+create policy "authenticated read daily_activities"
   on public.daily_activities
   for select
-  to anon
+  to authenticated
   using (true);

@@ -1,11 +1,22 @@
 import { NextResponse } from 'next/server'
 import { trailingDateRange } from '@/app/lib/telemetry'
 import { getSupabaseAdmin } from '@/app/utils/supabase'
+import { createClient } from '@/lib/supabase/server'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
+  if (process.env.AUTH_DISABLED !== 'true') {
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+  }
+
   const { from } = trailingDateRange(30)
 
   const { data, error } = await getSupabaseAdmin()

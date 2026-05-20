@@ -1,15 +1,31 @@
 {
   "name": "telemetry-dashboard",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "Telemetry Core OS — cross-platform developer telemetry dashboard",
+  "author": "Mebratu1",
   "private": true,
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm run icons && next build",
     "start": "next start",
     "lint": "eslint",
-    "telemetry:test": "npx tsx scripts/sanity-check.ts"
+    "icons": "node scripts/generate-icons.mjs",
+    "telemetry:test": "npx tsx scripts/sanity-check.ts",
+    "desktop:dev": "concurrently -k \"npm run dev\" \"wait-on http://localhost:3000 && cross-env APP_URL=http://localhost:3000 electron .\"",
+    "desktop:pack": "npm run build && electron-builder --win --publish never",
+    "mobile:init": "npx cap add android && npx cap add ios",
+    "mobile:sync": "npx cap sync",
+    "mobile:android": "npx cap open android",
+    "mobile:ios": "npx cap open ios",
+    "release:check": "npm run lint && npm run build"
   },
   "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/ios": "^7.0.0",
+    "@capacitor/splash-screen": "^7.0.0",
+    "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.105.4",
     "lucide-react": "^1.16.0",
     "next": "16.2.6",
@@ -18,14 +34,37 @@
     "recharts": "^3.8.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.0.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3",
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
+    "sharp": "^0.34.1",
     "tailwindcss": "^4",
     "tsx": "^4.19.4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wait-on": "^8.0.3"
+  },
+  "build": {
+    "appId": "com.telemetrycore.os",
+    "productName": "Telemetry Core OS",
+    "directories": {
+      "output": "dist/desktop"
+    },
+    "files": ["electron/**/*"],
+    "win": {
+      "target": ["nsis"],
+      "artifactName": "TelemetryCoreOS-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }
