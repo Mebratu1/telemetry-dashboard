@@ -1,5 +1,6 @@
 import { getSupabaseAdmin } from '@/app/utils/supabase'
 import type { RatingsSummary } from '@/app/lib/ratings'
+import { ensureRatingsSchema } from '@/lib/db/ensure-ratings-schema'
 
 export type StoredRating = {
   user_id: string | null
@@ -32,41 +33,34 @@ function buildSummary(rows: StoredRating[], userId: string | null, raterKey: str
   let userRating: RatingsSummary['userRating'] = null
   if (userId) {
     const mine = rows.find((r) => r.user_id === userId)
-    if (mine) {
-      userRating = { stars: mine.stars, comment: mine.comment, updatedAt: mine.updated_at }
-    }
+    if (mine) userRating = { stars: mine.stars, comment: mine.comment, updatedAt: mine.updated_at }
   } else if (raterKey) {
     const mine = rows.find((r) => r.rater_key === raterKey)
-    if (mine) {
-      userRating = { stars: mine.stars, comment: mine.comment, updatedAt: mine.updated_at }
-    }
+    if (mine) userRating = { stars: mine.stars, comment: mine.comment, updatedAt: mine.updated_at }
   }
 
   return { average, count, distribution, userRating }
 }
 
-async function ensureBucket(admin: ReturnType<typeof getSupabaseAdmin>) {
-  const { data: buckets } = await admin.storage.listBuckets()
-  if (!buckets?.some((b) => b.name === BUCKET)) {
-    await admin.storage.createBucket(BUCKET, {
-      public: false,
-      fileSizeLimit: 1024 * 512,
-    })
-  }
+function isMissingTableError(error: { message?: string; code?: string }): boolean {
+  const msg = error.message ?? ''
+  return (
+    msg.includes('does not exist') ||
+    msg.includes('schema cache') ||
+    error.code === '42P01' ||
+    error.code === 'PGRST205'
+  )
 }
 
 async function readStore(admin: ReturnType<typeof getSupabaseAdmin>): Promise<StoredRating[]> {
-  await ensureBucket(admin)
   const { data, error } = await admin.storage.from(BUCKET).download(STORE_PATH)
-
   if (error?.message?.includes('not found') || error?.message?.includes('Object not found')) {
     return []
   }
   if (error || !data) return []
 
-  const text = await data.text()
   try {
-    const parsed = JSON.parse(text) as RatingsFile
+    const parsed = JSON.parse(await data.text()) as RatingsFile
     return Array.isArray(parsed.ratings) ? parsed.ratings : []
   } catch {
     return []
@@ -74,7 +68,6 @@ async function readStore(admin: ReturnType<typeof getSupabaseAdmin>): Promise<St
 }
 
 async function writeStore(admin: ReturnType<typeof getSupabaseAdmin>, ratings: StoredRating[]) {
-  await ensureBucket(admin)
   const body = JSON.stringify({ ratings } satisfies RatingsFile)
   const { error } = await admin.storage.from(BUCKET).upload(STORE_PATH, body, {
     contentType: 'application/json',
@@ -83,42 +76,21 @@ async function writeStore(admin: ReturnType<typeof getSupabaseAdmin>, ratings: S
   if (error) throw new Error(error.message)
 }
 
-export async function loadRatingsFromTable(
-  userId: string | null,
-  raterKey: string | null,
-): Promise<RatingsSummary | null> {
+async function loadFromTable(userId: string | null, raterKey: string | null): Promise<RatingsSummary | null> {
   const admin = getSupabaseAdmin()
   const { data, error } = await admin
     .from('application_ratings')
     .select('stars, comment, updated_at, user_id, rater_key')
 
   if (error) {
-    if (
-      error.message.includes('does not exist') ||
-      error.message.includes('schema cache') ||
-      error.code === '42P01'
-    ) {
-      return null
-    }
+    if (isMissingTableError(error)) return null
     throw new Error(error.message)
   }
 
   return buildSummary((data as StoredRating[]) ?? [], userId, raterKey)
 }
 
-export async function loadRatingsFromStorage(
-  userId: string | null,
-  raterKey: string | null,
-): Promise<RatingsSummary> {
-  const admin = getSupabaseAdmin()
-  const rows = await readStore(admin)
-  return buildSummary(rows, userId, raterKey)
-}
-
-export async function saveRatingToTable(
-  row: StoredRating,
-  userId: string | null,
-): Promise<RatingsSummary | null> {
+async function saveToTable(row: StoredRating, userId: string | null): Promise<RatingsSummary | null> {
   const admin = getSupabaseAdmin()
   const payload = userId
     ? { user_id: userId, rater_key: null, stars: row.stars, comment: row.comment }
@@ -130,45 +102,29 @@ export async function saveRatingToTable(
   )
 
   if (error) {
-    if (
-      error.message.includes('does not exist') ||
-      error.message.includes('schema cache') ||
-      error.code === '42P01'
-    ) {
-      return null
-    }
+    if (isMissingTableError(error)) return null
     throw new Error(error.message)
   }
 
-  return loadRatingsFromTable(userId, row.rater_key)
-}
-
-export async function saveRatingToStorage(
-  row: StoredRating,
-  userId: string | null,
-  raterKey: string | null,
-): Promise<RatingsSummary> {
-  const admin = getSupabaseAdmin()
-  const rows = await readStore(admin)
-
-  const idx = rows.findIndex((r) =>
-    userId ? r.user_id === userId : r.rater_key === raterKey,
-  )
-
-  if (idx >= 0) rows[idx] = row
-  else rows.push(row)
-
-  await writeStore(admin, rows)
-  return buildSummary(rows, userId, raterKey)
+  return loadFromTable(userId, row.rater_key)
 }
 
 export async function getRatingsSummary(
   userId: string | null,
   raterKey: string | null,
 ): Promise<RatingsSummary> {
-  const fromTable = await loadRatingsFromTable(userId, raterKey)
+  await ensureRatingsSchema()
+
+  const fromTable = await loadFromTable(userId, raterKey)
   if (fromTable) return fromTable
-  return loadRatingsFromStorage(userId, raterKey)
+
+  try {
+    const admin = getSupabaseAdmin()
+    const rows = await readStore(admin)
+    return buildSummary(rows, userId, raterKey)
+  } catch {
+    return buildSummary([], userId, raterKey)
+  }
 }
 
 export async function upsertRating(
@@ -176,7 +132,23 @@ export async function upsertRating(
   userId: string | null,
   raterKey: string | null,
 ): Promise<RatingsSummary> {
-  const fromTable = await saveRatingToTable(row, userId)
+  await ensureRatingsSchema()
+
+  const fromTable = await saveToTable(row, userId)
   if (fromTable) return fromTable
-  return saveRatingToStorage(row, userId, raterKey)
+
+  try {
+    const admin = getSupabaseAdmin()
+    const rows = await readStore(admin)
+    const idx = rows.findIndex((r) => (userId ? r.user_id === userId : r.rater_key === raterKey))
+    if (idx >= 0) rows[idx] = row
+    else rows.push(row)
+    await writeStore(admin, rows)
+    return buildSummary(rows, userId, raterKey)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to save rating'
+    throw new Error(
+      `${message}. Run supabase/enable-ratings-production.sql in Supabase SQL Editor, or set DATABASE_URL for auto-setup.`,
+    )
+  }
 }

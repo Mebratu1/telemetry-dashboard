@@ -3,7 +3,23 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 type CookieToSet = { name: string; value: string; options?: CookieOptions }
 
+const PUBLIC_API_PREFIXES = [
+  '/api/health',
+  '/api/telemetry',
+  '/api/ratings',
+  '/api/daily-activities',
+  '/api/admin/migrate-ratings',
+  '/api/setup',
+]
+
 export async function updateSession(request: NextRequest) {
+  const authDisabled = process.env.AUTH_DISABLED === 'true'
+  const pathname = request.nextUrl.pathname
+
+  if (authDisabled) {
+    return NextResponse.next({ request })
+  }
+
   let supabaseResponse = NextResponse.next({ request })
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -28,27 +44,21 @@ export async function updateSession(request: NextRequest) {
     },
   })
 
-  const authDisabled = process.env.AUTH_DISABLED === 'true'
-
   const {
     data: { user },
   } = await supabase.auth.getUser()
 
-  const pathname = request.nextUrl.pathname
   const isPublicRoute =
     pathname.startsWith('/login') ||
     pathname.startsWith('/auth') ||
-    pathname.startsWith('/api/telemetry') ||
-    pathname.startsWith('/api/ratings') ||
-    pathname.startsWith('/api/admin/migrate-ratings') ||
-    pathname === '/api/health'
+    PUBLIC_API_PREFIXES.some((p) => pathname.startsWith(p)) ||
+    pathname === '/manifest.webmanifest'
 
   if (
-    !authDisabled &&
     !user &&
     !isPublicRoute &&
     !pathname.startsWith('/_next') &&
-    pathname !== '/manifest.webmanifest'
+    !pathname.startsWith('/icons')
   ) {
     const loginUrl = request.nextUrl.clone()
     loginUrl.pathname = '/login'

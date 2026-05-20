@@ -1,7 +1,5 @@
--- Run this entire file in Supabase → SQL Editor → New query → Run
--- Project: https://supabase.com/dashboard/project/qdnqxjqqkrpvyxfjjquf/sql/new
+-- Run once in Supabase SQL Editor: https://supabase.com/dashboard/project/qdnqxjqqkrpvyxfjjquf/sql/new
 
--- 1) Ratings table (preferred store)
 create table if not exists public.application_ratings (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users (id) on delete cascade,
@@ -30,17 +28,10 @@ drop policy if exists "anyone can read ratings aggregate" on public.application_
 create policy "anyone can read ratings aggregate"
   on public.application_ratings for select to anon, authenticated using (true);
 
-drop policy if exists "authenticated insert own rating" on public.application_ratings;
-create policy "authenticated insert own rating"
-  on public.application_ratings for insert to authenticated
-  with check (auth.uid() = user_id);
+drop policy if exists "service role full access ratings" on public.application_ratings;
+create policy "service role full access ratings"
+  on public.application_ratings for all to service_role using (true) with check (true);
 
-drop policy if exists "authenticated update own rating" on public.application_ratings;
-create policy "authenticated update own rating"
-  on public.application_ratings for update to authenticated
-  using (auth.uid() = user_id);
-
--- 2) Storage fallback bucket (if table migration is skipped)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('telemetry-ratings', 'telemetry-ratings', false, 524288, array['application/json']::text[])
 on conflict (id) do nothing;

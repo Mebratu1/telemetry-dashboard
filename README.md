@@ -1,113 +1,101 @@
 # Telemetry Core OS v1.0
 
-Production-ready, cross-platform developer telemetry dashboard. Track GitHub commits, deep work, tasks, sleep, energy, and focus — on **web (PWA)**, **Windows desktop**, **iOS**, and **Android**.
+Cross-platform developer telemetry dashboard — commits, deep work, sleep, energy, and focus. **Web (PWA)**, **Windows**, **iOS**, and **Android**.
 
-## Platforms
-
-| Platform | How it runs | Build command |
-|----------|-------------|---------------|
-| Web / PWA | Hosted Next.js | `npm run build` → deploy |
-| Windows | Electron shell → your hosted URL | `npm run desktop:pack` |
-| iOS | Capacitor WebView → hosted URL | `npm run mobile:ios` |
-| Android | Capacitor WebView → hosted URL | `npm run mobile:android` |
-
-Native shells load your deployed app (`NEXT_PUBLIC_APP_URL`). Deploy the web app first, then package desktop/mobile.
+**Live app:** https://telemetry-dashboard-ten.vercel.app
 
 ## Quick start (local)
 
-1. Copy `env.example` → `.env.local`
-2. Run `supabase/schema.sql` in Supabase SQL Editor
-3. Enable **Email** auth in Supabase → Authentication → Providers
-4. For local testing without login: `AUTH_DISABLED=true` in `.env.local`
-5. Install and run:
-
 ```bash
 npm install
+cp env.example .env.local   # fill Supabase + telemetry secrets
 npm run icons
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000)
+Open http://localhost:3000
 
-## Environment variables
+## Production checklist
 
-See `env.example`. Required for production:
+### 1. Supabase database
 
-- `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`
-- `TELEMETRY_SECRET_TOKEN`
-- `NEXT_PUBLIC_APP_URL` (production URL for all shells)
+Run once in [Supabase SQL Editor](https://supabase.com/dashboard/project/qdnqxjqqkrpvyxfjjquf/sql/new):
+
+Copy all of `supabase/enable-ratings-production.sql` → **Run**.
+
+This creates `daily_activities` (if using `schema.sql` first) and `application_ratings` + storage bucket.
+
+### 2. Vercel environment variables
+
+| Variable | Required |
+|----------|----------|
+| `NEXT_PUBLIC_SUPABASE_URL` | Yes |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes |
+| `SUPABASE_URL` | Yes |
+| `SUPABASE_SERVICE_ROLE_KEY` | Yes |
+| `TELEMETRY_SECRET_TOKEN` | Yes |
+| `NEXT_PUBLIC_APP_URL` | Yes — `https://telemetry-dashboard-ten.vercel.app` |
+| `DASHBOARD_API_URL` | Yes — same as app URL |
+| `AUTH_DISABLED` | `true` for open access, `false` for login |
+| `DATABASE_URL` | Optional — enables auto schema setup via `/api/setup` |
+
+### 3. Deploy
+
+```bash
+npx vercel deploy --prod --yes
+```
+
+Or redeploy from the [Vercel dashboard](https://vercel.com/tegmeb29-7751s-projects/telemetry-dashboard).
+
+Turn off **Deployment Protection** for Production if preview URLs require Vercel login.
+
+### 4. Verify
+
+```bash
+npm run setup:production
+```
+
+Or manually:
+
+```bash
+curl https://telemetry-dashboard-ten.vercel.app/api/health
+curl "https://telemetry-dashboard-ten.vercel.app/api/ratings?raterKey=test-rater-key-12345678"
+```
 
 ## Features
 
-- Secure Supabase Auth (email/password)
-- Live dashboard with 30s polling
-- Protected `/api/daily-activities` API
-- PWA installable on mobile & desktop browsers
-- Production security headers & error boundaries
-- Nightly GitHub commit sync (`.github/workflows/telemetry-sync.yml`)
-
-## Deploy web app
-
-1. Push to GitHub
-2. Import on [Vercel](https://vercel.com/new) → add env vars → Deploy
-3. Set `NEXT_PUBLIC_APP_URL` to your Vercel URL and redeploy
-
-## Desktop (Windows)
-
-```bash
-# Dev: Next.js + Electron
-npm run desktop:dev
-
-# Installer (set APP_URL or NEXT_PUBLIC_APP_URL first)
-npm run desktop:pack
-```
-
-Output: `dist/desktop/TelemetryCoreOS-Setup-1.0.0.exe`
-
-## Mobile (iOS / Android)
-
-```bash
-export CAPACITOR_SERVER_URL=https://your-app.vercel.app
-npm run mobile:init    # once
-npm run mobile:sync
-npm run mobile:android # or mobile:ios (macOS + Xcode)
-```
-
-See `store/README.md` for App Store and Play Console checklists.
-
-## API
-
-`POST /api/telemetry` — Bearer `TELEMETRY_SECRET_TOKEN`
-
-```bash
-npm run telemetry:test
-```
+- Live dashboard (30s refresh)
+- Application ratings (1–5 stars + feedback)
+- Protected telemetry ingestion API
+- Supabase Auth (optional via `AUTH_DISABLED`)
+- PWA installable · Windows Electron · iOS/Android Capacitor shells
 
 ## Scripts
 
 | Command | Description |
 |---------|-------------|
 | `npm run dev` | Development server |
-| `npm run build` | Production build + icons |
+| `npm run build` | Production build |
 | `npm run release:check` | Lint + build |
 | `npm run telemetry:test` | POST sample telemetry |
+| `npm run setup:production` | Verify live deployment |
 | `npm run desktop:pack` | Windows installer |
-| `npm run mobile:sync` | Sync Capacitor projects |
+
+## API
+
+- `GET /api/health` — service status
+- `GET /api/daily-activities` — trailing 30 days
+- `GET/POST /api/ratings` — application ratings
+- `POST /api/telemetry` — ingest (Bearer `TELEMETRY_SECRET_TOKEN`)
+- `POST /api/setup` — schema migration (Bearer token + `DATABASE_URL`)
 
 ## Project structure
 
 ```
-app/           Next.js routes, API, manifest
-components/    UI, dashboard, auth, layout
-lib/           API client, Supabase SSR
+app/           Next.js routes & API
+components/    UI, dashboard, ratings, layout
+lib/           Supabase, API client, DB helpers
+supabase/      SQL schema & production enablement
 electron/      Windows desktop shell
-store/         App store submission guide
-supabase/      Database schema
-scripts/       Icons, deploy, sanity check
-public/icons/  PWA & store assets
+store/         App store guides
 ```
-
-## License
-
-Private — see repository owner.

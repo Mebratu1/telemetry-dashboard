@@ -126,10 +126,22 @@ export function DashboardView() {
     }
     void loadAppRating()
 
+    const onRatingsUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<RatingsSummary>).detail
+      if (detail) {
+        setAppRatingAvg(detail.average)
+        setAppRatingCount(detail.count)
+      } else {
+        void loadAppRating()
+      }
+    }
+    window.addEventListener('telemetry-ratings-updated', onRatingsUpdated)
+
     return () => {
       cancelled = true
       window.clearInterval(interval)
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('telemetry-ratings-updated', onRatingsUpdated)
     }
   }, [applyPayload])
 

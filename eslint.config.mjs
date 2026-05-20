@@ -9,6 +9,7 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    ".vercel/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
@@ -18,6 +19,8 @@ const eslintConfig = defineConfig([
     "android/**",
     "ios/**",
     "dist/**",
+    ".tmp/**",
+    "scripts/sanity-check.js",
   ]),
 ]);
 

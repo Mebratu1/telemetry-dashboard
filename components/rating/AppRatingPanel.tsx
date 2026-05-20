@@ -25,8 +25,9 @@ export function AppRatingPanel() {
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const loadRatings = useCallback(async () => {
-    setLoading(true)
+  const loadRatings = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent ?? false
+    if (!silent) setLoading(true)
     setError(null)
     try {
       const raterKey = getOrCreateRaterKey()
@@ -49,13 +50,43 @@ export function AppRatingPanel() {
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not load ratings')
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    void loadRatings()
-  }, [loadRatings])
+    let cancelled = false
+
+    const run = async () => {
+      if (!cancelled) setLoading(true)
+      try {
+        const raterKey = getOrCreateRaterKey()
+        const url = raterKey
+          ? `/api/ratings?raterKey=${encodeURIComponent(raterKey)}`
+          : '/api/ratings'
+        const res = await fetch(url, { cache: 'no-store', credentials: 'include' })
+        const body = (await res.json()) as RatingsSummary & { error?: string; details?: string }
+        if (!res.ok) throw new Error(body.details || body.error || 'Failed to load ratings')
+        if (!cancelled) {
+          setSummary(body)
+          setError(null)
+          if (body.userRating) {
+            setStars(body.userRating.stars)
+            setComment(body.userRating.comment ?? '')
+          }
+        }
+      } catch (err: unknown) {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load ratings')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    void run()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const submitRating = async () => {
     if (stars < 1 || stars > 5) {
@@ -91,6 +122,7 @@ export function AppRatingPanel() {
 
       setSummary(body)
       setMessage('Thank you for rating Telemetry Core OS!')
+      window.dispatchEvent(new CustomEvent('telemetry-ratings-updated', { detail: body }))
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not save rating')
     } finally {
