@@ -28,7 +28,12 @@ const ratings = [
 
 const { data: buckets } = await admin.storage.listBuckets()
 if (!buckets?.some((b) => b.name === BUCKET)) {
-  await admin.storage.createBucket(BUCKET, { public: false })
+  const { error: createErr } = await admin.storage.createBucket(BUCKET, { public: false })
+  if (createErr) {
+    console.error('Create bucket failed:', createErr.message)
+    process.exit(1)
+  }
+  await new Promise((r) => setTimeout(r, 1500))
 }
 
 const body = JSON.stringify({ ratings })
